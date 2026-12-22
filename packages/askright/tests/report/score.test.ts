@@ -38,6 +38,10 @@ test('an accepted prompt without corrections refutes shape-only warnings', () =>
 
 test('abandoned after agent errors, with nothing corrected, is not the prompt\'s fault', () => {
   expect(weaknessScore(ev('agent-error', { outcome: 'abandoned', agentErrors: 2 }))).toBe(0);
+  // Shape warnings don't count either: the agent failed before the prompt could prove anything.
+  expect(weaknessScore(ev('agent-error-shape', { outcome: 'abandoned', agentErrors: 1, findings: [warn] }))).toBe(0);
+  // A content mismatch still counts even then.
+  expect(weaknessScore(ev('agent-error-runner', { outcome: 'abandoned', agentErrors: 1, findings: [runnerWarn] }))).toBe(1);
   expect(weaknessScore(ev('abandoned-anyway', { outcome: 'abandoned' }))).toBe(2);
 });
 

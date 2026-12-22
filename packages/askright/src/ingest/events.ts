@@ -19,6 +19,18 @@ export function isResubmission(a: string, b: string): boolean {
   return norm(a) !== '' && norm(a) === norm(b);
 }
 
+/**
+ * A whole message that only complains that the agent failed, adding nothing to the task. Typed after an agent
+ * error it retries the agent, unlike a message that revises the task ("no, use signals"), which is a real
+ * correction even right after an error.
+ */
+const FAILURE_COMPLAINT =
+  /^(?:(?:ugh|hmm|ok(?:ay)?|no)[,.!\s]+)*(?:still (?:failing|failed|broken|erroring|stuck|not working|the same|nothing)|(?:it|that) (?:still )?(?:didn['’]?t work|doesn['’]?t work|failed|broke|errored|crashed)|same (?:error|thing|issue|problem)|(?:try|do it|run it) again|try that again|retry|again|you (?:errored|crashed|failed)|(?:api )?error(?:ed)?|didn['’]?t work|not working)(?:,? again)?[\s.!?]*$/i;
+
+export function isFailureComplaint(text: string): boolean {
+  return FAILURE_COMPLAINT.test(text.trim());
+}
+
 interface Draft {
   first: RawTurn;
   followUps: string[];
@@ -89,12 +101,15 @@ export function buildEvents(turns: RawTurn[], sameRepo: SameRepo = (a, b) => a =
         seenAny = true;
         continue;
       }
-      // A resend of the prompt, or a complaint typed right after the agent itself failed, retries the agent:
-      // it is not a correction of the prompt and starts no prompt of its own.
+      // After the agent itself failed, a resend of the prompt or a bare failure complaint retries the agent:
+      // it is not a correction of the prompt and starts no prompt of its own. A message that revises the task
+      // is still a correction, and outside the error path nothing is merged, so a deleted prompt's id keeps
+      // matching what a rescan emits and its text never reattaches to a surviving prompt.
       const retriesAgent =
         current !== null &&
+        errorSinceUser &&
         sameRepo(current.first.cwd, t.cwd) &&
-        (isResubmission(current.first.text, t.text) || (errorSinceUser && isCorrection(t.text)));
+        (isResubmission(current.first.text, t.text) || isFailureComplaint(t.text));
       if (!retriesAgent) {
         if (current && repliedSinceUser && isCorrection(t.text) && sameRepo(current.first.cwd, t.cwd)) {
           current.followUps.push(t.text);

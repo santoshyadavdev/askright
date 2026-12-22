@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { RawTurn } from '../../src/core/index.js';
-import { buildEvents, isCorrection, isResubmission } from '../../src/ingest/events.js';
+import { buildEvents, isCorrection, isFailureComplaint, isResubmission } from '../../src/ingest/events.js';
 
 const turn = (index: number, role: RawTurn['role'], text: string, sessionId = 's1'): RawTurn => ({
   agent: 'claude-code',
@@ -85,6 +85,23 @@ describe('isResubmission', () => {
   });
 });
 
+describe('isFailureComplaint', () => {
+  test.each([
+    ['still failing', true],
+    ['Still not working!', true],
+    ['same error again', true],
+    ['that broke', true],
+    ['it didn’t work', true],
+    ['try again', true],
+    ['no, still failing', true],
+    ['no, use signals for the list', false],
+    ['still failing, use the legacy builder instead', false],
+    ['add retry logic', false],
+  ])('%s -> %s', (text, expected) => {
+    expect(isFailureComplaint(text)).toBe(expected);
+  });
+});
+
 describe('session position and agent errors', () => {
   const error = (index: number): RawTurn => ({ ...turn(index, 'assistant', ''), signal: 'error' });
 
@@ -129,6 +146,17 @@ describe('session position and agent errors', () => {
     expect(events[0]).toMatchObject({ followUps: [], agentErrors: 1, outcome: 'accepted' });
   });
 
+  test('a revision typed right after an agent error is still a correction', () => {
+    const events = buildEvents([
+      turn(0, 'user', 'Create a product list'),
+      error(1),
+      turn(2, 'user', 'no, use signals for the list'),
+      turn(3, 'assistant', 'done'),
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ followUps: ['no, use signals for the list'], agentErrors: 1, outcome: 'retried' });
+  });
+
   test('a correction after a real reply still counts, even when an error came earlier', () => {
     const events = buildEvents([
       turn(0, 'user', 'Create a product list'),
@@ -140,15 +168,14 @@ describe('session position and agent errors', () => {
     expect(events[0]).toMatchObject({ followUps: ['no, use signals'], agentErrors: 1, outcome: 'retried' });
   });
 
-  test('a resend after a reply is swallowed instead of starting a duplicate prompt', () => {
+  test('a resend after a successful reply stays its own prompt, so deleting it by id holds', () => {
     const events = buildEvents([
       turn(0, 'user', 'Create a product list'),
       turn(1, 'assistant', 'done'),
       turn(2, 'user', 'create a product list'),
       turn(3, 'assistant', 'done again'),
     ]);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ outcome: 'accepted', followUps: [] });
+    expect(events.map((e) => e.text)).toEqual(['Create a product list', 'create a product list']);
   });
 
   test('a new prompt after an error is still its own prompt', () => {
