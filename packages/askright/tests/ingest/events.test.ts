@@ -146,6 +146,19 @@ describe('session position and agent errors', () => {
     expect(events[0]).toMatchObject({ followUps: [], agentErrors: 1, outcome: 'accepted' });
   });
 
+  test('a resend of the latest correction after an agent error is not a second correction', () => {
+    const events = buildEvents([
+      turn(0, 'user', 'Create a product list'),
+      turn(1, 'assistant', 'done'),
+      turn(2, 'user', 'no, use signals'),
+      error(3),
+      turn(4, 'user', 'no, use signals'),
+      turn(5, 'assistant', 'fixed'),
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ followUps: ['no, use signals'], agentErrors: 1, outcome: 'retried' });
+  });
+
   test('a revision typed right after an agent error is still a correction', () => {
     const events = buildEvents([
       turn(0, 'user', 'Create a product list'),

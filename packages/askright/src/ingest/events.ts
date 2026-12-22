@@ -101,15 +101,17 @@ export function buildEvents(turns: RawTurn[], sameRepo: SameRepo = (a, b) => a =
         seenAny = true;
         continue;
       }
-      // After the agent itself failed, a resend of the prompt or a bare failure complaint retries the agent:
-      // it is not a correction of the prompt and starts no prompt of its own. A message that revises the task
-      // is still a correction, and outside the error path nothing is merged, so a deleted prompt's id keeps
-      // matching what a rescan emits and its text never reattaches to a surviving prompt.
+      // After the agent itself failed, a resend of the prompt or of the latest correction, or a bare failure
+      // complaint, retries the agent: it is not a correction of the prompt and starts no prompt of its own.
+      // A message that revises the task is still a correction, and outside the error path nothing is merged,
+      // so a deleted prompt's id keeps matching what a rescan emits and its text never reattaches to a
+      // surviving prompt.
       const retriesAgent =
         current !== null &&
         errorSinceUser &&
         sameRepo(current.first.cwd, t.cwd) &&
-        (isResubmission(current.first.text, t.text) || isFailureComplaint(t.text));
+        ([current.first.text, ...current.followUps.slice(-1)].some((prior) => isResubmission(prior, t.text)) ||
+          isFailureComplaint(t.text));
       if (!retriesAgent) {
         if (current && repliedSinceUser && isCorrection(t.text) && sameRepo(current.first.cwd, t.cwd)) {
           current.followUps.push(t.text);
