@@ -7,7 +7,7 @@ sidebar:
 
 | Rule | Fires when |
 |---|---|
-| `gen/vague-request` | The prompt is under 5 words (short replies like "yes", "continue" or "option 2" are exempt) |
+| `gen/vague-request` | A prompt that opens its session is under 5 words. Mid-session prompts are never flagged: the conversation holds their context. Replies are exempt too, even when they open a session: affirmations ("yes", "continue"), option picks ("option 2", "write both", "go with the second one") and plan steps ("start step 2", "next step") |
 | `gen/no-target` | A change request (add, fix, update, remove, rename, move, …) names no file or symbol |
 | `gen/no-acceptance` | A change request has no success criterion |
 | `gen/repeated-correction` | You corrected the agent 2+ times |
@@ -28,4 +28,8 @@ Each prompt gets a score; higher means more worth improving, and 0 means nothing
 - 1 for each `warn` finding (`info` findings don't count)
 - 2 if the prompt was retried (corrected or stopped) or got no reply
 
-Prompts imported before stops were counted show none until you run `askright scan --rebuild`.
+The outcome can refute a finding. A prompt the agent answered with no correction and no stop went fine, so findings that only judged the prompt's shape (`gen/vague-request`, `gen/no-target`, `gen/no-acceptance`, `gen/fix-without-error`, `gen/multiple-tasks`) stop counting toward its score; a real mismatch like `gen/test-runner` still counts.
+
+Retries the agent caused don't count against you. When Claude Code logs an API error, askright records it on the prompt instead: resending the same prompt, or complaining right after the error, is not a follow-up correction, and a session that ends on such an error scores 0. Other agents' logs don't mark these errors, so there askright can't tell yet.
+
+Prompts imported before stops were counted show none until you run `askright scan --rebuild`; the same rebuild fills in session positions and agent errors for older prompts.

@@ -14,7 +14,7 @@ test('digest text and json for the last 24 hours', () => {
   main(['init'], () => {}, { ASKRIGHT_HOME: mkdtempSync(join(tmpdir(), 'ngc-dg-')) }, repo);
   const store = new Store(repoDbPath(repo));
   store.saveEvent(
-    { id: 'a1', agent: 'claude-code', sessionId: 's', timestamp: '2026-12-10T10:00:00.000Z', repo, text: 'fix it', followUps: [], outcome: 'accepted' },
+    { id: 'a1', agent: 'claude-code', sessionId: 's', timestamp: '2026-12-10T10:00:00.000Z', repo, text: 'fix it', followUps: [], outcome: 'abandoned' },
     [{ ruleId: 'gen/vague-request', severity: 'warn', message: 'm', evidence: 'fix it' }],
   );
   store.close();
@@ -23,7 +23,7 @@ test('digest text and json for the last 24 hours', () => {
   expect(cmdDigest([], (s) => void out.push(s), repo, undefined, now)).toBe(0);
   const text = out.join('');
   expect(text).toContain('askright digest: last 24h');
-  expect(text).toContain('1 prompt, average score 1');
+  expect(text).toContain('1 prompt, average score 3');
   expect(text).toContain('gen/vague-request');
   expect(text).toContain('/askright:review');
 

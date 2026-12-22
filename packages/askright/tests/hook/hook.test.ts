@@ -54,6 +54,20 @@ test('stores the prompt redacted as pending, from a subfolder, and shows the not
   expect(stored.find((e) => e.text === 'fix the router')?.findings.map((f) => f.ruleId)).toContain('gen/vague-request');
 });
 
+test('a short prompt is not vague once the transcript shows the agent replying', () => {
+  init();
+  const ts = new Date().toISOString();
+  const lines = [
+    { type: 'user', sessionId: 's', timestamp: ts, cwd: repo, message: { role: 'user', content: 'plan the router refactor in three steps' } },
+    { type: 'assistant', sessionId: 's', timestamp: ts, cwd: repo, message: { role: 'assistant', content: [{ type: 'text', text: 'Here is the plan.' }] } },
+  ];
+  writeFileSync(transcript, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  onUserPrompt({ session_id: 's', transcript_path: transcript, cwd: repo, prompt: 'fix the router' });
+  const stored = events().find((e) => e.text === 'fix the router');
+  expect(stored?.openedSession).toBeUndefined();
+  expect(stored?.findings.map((f) => f.ruleId)).not.toContain('gen/vague-request');
+});
+
 test('respects init --no-history only for older prompts, and skips noise', () => {
   main(['init', '--no-history'], () => {}, env, repo);
   onUserPrompt({ session_id: 's', transcript_path: transcript, cwd: repo, prompt: 'too early' }, new Date('2000-01-01'));

@@ -4,6 +4,8 @@ export interface PatternRuleSpec {
   id: string;
   severity: Severity;
   guidance: string;
+  /** True when the rule only predicts trouble from the prompt's shape, so a clean outcome refutes its finding. */
+  outcomeGated?: boolean;
   when?: (profile: ProjectProfile) => boolean;
   match: (text: string, event: PromptEvent, profile: ProjectProfile) => string | null;
   message: string | ((evidence: string, profile: ProjectProfile) => string);
@@ -14,6 +16,7 @@ export function patternRule(spec: PatternRuleSpec): Rule {
     id: spec.id,
     severity: spec.severity,
     guidance: spec.guidance,
+    ...(spec.outcomeGated ? { outcomeGated: true } : {}),
     check(event, profile): Finding | null {
       if (spec.when && !spec.when(profile)) return null;
       const evidence = spec.match(event.text, event, profile);

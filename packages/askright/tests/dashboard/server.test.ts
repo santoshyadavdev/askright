@@ -26,15 +26,16 @@ beforeEach(async () => {
   main(['init', '--no-history'], () => {}, { ASKRIGHT_HOME: root }, repo);
   const store = new Store(repoDbPath(repo));
   store.setImportSince(null);
-  const ev = (id: string, text: string, timestamp: string, findings: number) => {
+  const ev = (id: string, text: string, timestamp: string, findings: number, outcome: 'accepted' | 'abandoned' = 'accepted') => {
     store.saveEvent(
-      { id, agent: 'claude-code', sessionId: 's', timestamp, repo, text, followUps: [], outcome: 'accepted' },
+      { id, agent: 'claude-code', sessionId: 's', timestamp, repo, text, followUps: [], outcome },
       Array.from({ length: findings }, (_, i) => ({ ruleId: i ? 'gen/no-target' : 'gen/vague-request', severity: 'warn' as const, message: 'm', evidence: 'e' })),
     );
   };
-  ev('aaaaaaaa11111111', 'fix the router guards', '2026-12-10T10:00:00.000Z', 1);
+  // Shape findings on a clean accepted prompt are refuted by the outcome, so the flagged prompts are abandoned.
+  ev('aaaaaaaa11111111', 'fix the router guards', '2026-12-10T10:00:00.000Z', 1, 'abandoned');
   ev('bbbbbbbb22222222', 'explain the forms setup in detail please', '2026-12-09T10:00:00.000Z', 0);
-  ev('cccccccc33333333', 'fix the router again', '2026-12-08T10:00:00.000Z', 2);
+  ev('cccccccc33333333', 'fix the router again', '2026-12-08T10:00:00.000Z', 2, 'abandoned');
   store.close();
   const state = new StateStore(statePath);
   state.setReposForSource('/logs/a.jsonl', [repo, '/elsewhere/not-set-up']);
@@ -87,7 +88,7 @@ test('overview, prompts with search, sort, filters and paging', async () => {
 
 test('scores, mistakes, digest and repos', async () => {
   const scores = await (await api('/api/scores?bucket=day&since=3d')).json();
-  expect(scores.points.at(-1)).toEqual({ start: '2026-12-10T00:00:00.000Z', prompts: 1, averageScore: 1 });
+  expect(scores.points.at(-1)).toEqual({ start: '2026-12-10T00:00:00.000Z', prompts: 1, averageScore: 3 });
   const m = await (await api('/api/mistakes')).json();
   expect(m.items[0]).toMatchObject({ ruleId: 'gen/vague-request', count: 2 });
   const d = await (await api('/api/digest')).json();
@@ -95,7 +96,7 @@ test('scores, mistakes, digest and repos', async () => {
   const repos = await (await api('/api/repos')).json();
   expect(repos.items).toEqual([
     { repo: '/elsewhere/not-set-up', current: false, initialized: false, prompts: 0, averageScore: 0 },
-    { repo, current: true, initialized: true, prompts: 3, averageScore: 1 },
+    { repo, current: true, initialized: true, prompts: 3, averageScore: 2.33 },
   ]);
 });
 

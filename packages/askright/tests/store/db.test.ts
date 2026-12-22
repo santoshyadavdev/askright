@@ -35,6 +35,17 @@ test('saves events with findings and replaces findings on re-save', () => {
   expect(stored?.findings).toEqual([finding]);
 });
 
+test('openedSession and agentErrors survive a round-trip and stay absent when unset', () => {
+  const store = new Store(':memory:');
+  store.saveEvent(ev('a', { openedSession: true, agentErrors: 2 }), []);
+  store.saveEvent(ev('b'), []);
+  const byId = Object.fromEntries(store.listEvents().map((e) => [e.id, e]));
+  expect(byId['a']).toMatchObject({ openedSession: true, agentErrors: 2 });
+  expect(byId['b']?.openedSession).toBeUndefined();
+  expect(byId['b']?.agentErrors).toBeUndefined();
+  store.close();
+});
+
 test('filters by agent and since, newest first', () => {
   const store = new Store(':memory:');
   store.saveEvent(ev('old', { timestamp: '2026-09-01T00:00:00.000Z' }), []);

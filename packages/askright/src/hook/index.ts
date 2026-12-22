@@ -1,6 +1,6 @@
 import { readTeamConfig } from '../team/config.js';
 import { startBackgroundSync } from '../team/sync.js';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isInitialized, repoDataDir, repoDbPath, statePath } from '../config/paths.js';
 import { readLocalSettings, updateLocalSettings, type SharingMode } from '../config/local.js';
@@ -73,6 +73,18 @@ function logError(repo: string, err: unknown): void {
   }
 }
 
+/**
+ * True when the transcript shows no agent reply yet: this prompt opens the session, with no context before it.
+ * A missing or unreadable transcript means nothing came before this prompt.
+ */
+export function opensSession(transcript: string): boolean {
+  try {
+    return !readFileSync(transcript, 'utf8').includes('"type":"assistant"');
+  } catch {
+    return true;
+  }
+}
+
 /** The repo for a hook call, or null when askright should stay silent (outside git, or not set up). */
 function hookRepo(input: HookInput): string | null {
   if (!input.cwd) return null;
@@ -106,6 +118,7 @@ export function onUserPrompt(input: HookInput, now: Date = new Date()): HookResu
           text,
           followUps: [],
           outcome: 'pending',
+          ...(opensSession(input.transcript_path) ? { openedSession: true } : {}),
         };
         const event = redactEvent(raw, { envValues: envValues(repo) });
         let profile = EMPTY_PROFILE;

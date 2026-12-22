@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { RawTurn } from '../../src/core/index.js';
-import { buildEvents, isCorrection } from '../../src/ingest/events.js';
+import { buildEvents, isCorrection, isResubmission } from '../../src/ingest/events.js';
 
 const turn = (index: number, role: RawTurn['role'], text: string, sessionId = 's1'): RawTurn => ({
   agent: 'claude-code',
@@ -71,6 +71,90 @@ describe('buildEvents', () => {
     expect(a.find((e) => e.sessionId === 's1')?.outcome).toBe('accepted');
     expect(a.map((e) => e.id).sort()).toEqual(b.map((e) => e.id).sort());
     expect(new Set(a.map((e) => e.id)).size).toBe(2);
+  });
+});
+
+describe('isResubmission', () => {
+  test.each([
+    ['Add a login form', 'add a  login form.', true],
+    ['Add a login form', 'ADD A LOGIN FORM!', true],
+    ['Add a login form', 'Add a logout form', false],
+    ['   ', '   ', false],
+  ])('%s vs %s -> %s', (a, b, expected) => {
+    expect(isResubmission(a, b)).toBe(expected);
+  });
+});
+
+describe('session position and agent errors', () => {
+  const error = (index: number): RawTurn => ({ ...turn(index, 'assistant', ''), signal: 'error' });
+
+  test('only the first prompt of a session opens it', () => {
+    const events = buildEvents([
+      turn(0, 'user', 'Create a product list'),
+      turn(1, 'assistant', 'done'),
+      turn(2, 'user', 'Now add tests'),
+      turn(0, 'user', 'Other session', 's2'),
+    ]);
+    expect(events.map((e) => [e.text, e.openedSession ?? false])).toEqual([
+      ['Create a product list', true],
+      ['Now add tests', false],
+      ['Other session', true],
+    ]);
+  });
+
+  test('a prompt after a resumed session\'s history does not open it', () => {
+    const events = buildEvents([turn(0, 'assistant', 'earlier reply'), turn(1, 'user', 'Now add tests')]);
+    expect(events[0]?.openedSession).toBeUndefined();
+  });
+
+  test('an agent error is counted and the resend is swallowed', () => {
+    const events = buildEvents([
+      turn(0, 'user', 'Create a product list'),
+      error(1),
+      turn(2, 'user', 'Create a product list'),
+      turn(3, 'assistant', 'done'),
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ text: 'Create a product list', followUps: [], agentErrors: 1, outcome: 'accepted' });
+  });
+
+  test('a complaint typed right after an agent error is not a correction of the prompt', () => {
+    const events = buildEvents([
+      turn(0, 'user', 'Create a product list'),
+      error(1),
+      turn(2, 'user', 'still failing'),
+      turn(3, 'assistant', 'done'),
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ followUps: [], agentErrors: 1, outcome: 'accepted' });
+  });
+
+  test('a correction after a real reply still counts, even when an error came earlier', () => {
+    const events = buildEvents([
+      turn(0, 'user', 'Create a product list'),
+      error(1),
+      turn(2, 'user', 'Create a product list'),
+      turn(3, 'assistant', 'done'),
+      turn(4, 'user', 'no, use signals'),
+    ]);
+    expect(events[0]).toMatchObject({ followUps: ['no, use signals'], agentErrors: 1, outcome: 'retried' });
+  });
+
+  test('a resend after a reply is swallowed instead of starting a duplicate prompt', () => {
+    const events = buildEvents([
+      turn(0, 'user', 'Create a product list'),
+      turn(1, 'assistant', 'done'),
+      turn(2, 'user', 'create a product list'),
+      turn(3, 'assistant', 'done again'),
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ outcome: 'accepted', followUps: [] });
+  });
+
+  test('a new prompt after an error is still its own prompt', () => {
+    const events = buildEvents([turn(0, 'user', 'Create a product list'), error(1), turn(2, 'user', 'Build the checkout page instead of that')]);
+    expect(events.map((e) => e.text)).toEqual(['Create a product list', 'Build the checkout page instead of that']);
+    expect(events[0]).toMatchObject({ agentErrors: 1, outcome: 'abandoned' });
   });
 });
 

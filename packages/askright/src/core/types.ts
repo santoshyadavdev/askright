@@ -15,9 +15,10 @@ export interface RawTurn {
   key?: string;
   /**
    * Not a message. `interrupt`: the developer stopped the agent (Esc, or rejected one of its actions), counted on the
-   * prompt being answered. `usage`: tokens one agent response used (`usage` is set). `text` is empty for both.
+   * prompt being answered. `usage`: tokens one agent response used (`usage` is set). `error`: the agent itself failed
+   * (an API error), so what follows reacts to the failure, not to a reply. `text` is empty for all three.
    */
-  signal?: 'interrupt' | 'usage';
+  signal?: 'interrupt' | 'usage' | 'error';
   usage?: TokenUsage;
 }
 
@@ -47,6 +48,10 @@ export interface PromptEvent {
   outcome: Outcome;
   /** Times the developer stopped the agent or rejected one of its actions while it answered this prompt. */
   interruptions?: number;
+  /** True when this prompt opened its session: nothing before it gave the agent context. */
+  openedSession?: boolean;
+  /** Times the agent itself failed (an API error) while answering. Retries after these are not the prompt's fault. */
+  agentErrors?: number;
   /** Tokens the agent used answering it. Missing when the agent's logs don't record usage. */
   usage?: PromptUsage;
 }
@@ -69,5 +74,7 @@ export interface Rule {
   id: string;
   severity: Severity;
   guidance: string;
+  /** True when the rule only predicts trouble from the prompt's shape, so a clean outcome refutes its finding. */
+  outcomeGated?: boolean;
   check(event: PromptEvent, profile: ProjectProfile): Finding | null;
 }

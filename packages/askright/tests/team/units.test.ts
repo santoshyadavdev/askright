@@ -55,7 +55,8 @@ test('names: known people, emails, honorifics and addressed names; not Angular s
 });
 
 const ev = (id: string, ts: string, over: object = {}) => ({ id, agent: 'claude-code' as const, sessionId: 's', timestamp: ts, repo: '/r', text: `text by Priya ${id}`, followUps: [], outcome: 'accepted' as const, ...over });
-const warn = { ruleId: 'gen/no-target', severity: 'warn' as const, message: 'm', evidence: 'Priya' };
+// A rule that is not outcome-gated, so an accepted prompt still scores for it.
+const warn = { ruleId: 'gen/test-runner', severity: 'warn' as const, message: 'm', evidence: 'Priya' };
 
 test('day summaries group by UTC day', () => {
   const store = new Store(':memory:');
@@ -63,8 +64,8 @@ test('day summaries group by UTC day', () => {
   store.saveEvent(ev('b', '2026-12-10T00:30:00.000Z', { agent: 'cursor' }), []);
   store.saveEvent(ev('c', '2026-12-10T10:00:00.000Z', { followUps: ['no'] }), [warn]);
   expect(daySummaries(store.listEvents())).toEqual([
-    { day: '2026-12-09', prompts: 1, scoreSum: 1, toImprove: 1, findings: { 'gen/no-target': 1 }, agents: { 'claude-code': 1 } },
-    { day: '2026-12-10', prompts: 2, scoreSum: 3, toImprove: 1, findings: { 'gen/no-target': 1 }, agents: { cursor: 1, 'claude-code': 1 } },
+    { day: '2026-12-09', prompts: 1, scoreSum: 1, toImprove: 1, findings: { 'gen/test-runner': 1 }, agents: { 'claude-code': 1 } },
+    { day: '2026-12-10', prompts: 2, scoreSum: 3, toImprove: 1, findings: { 'gen/test-runner': 1 }, agents: { cursor: 1, 'claude-code': 1 } },
   ]);
   store.close();
 });
