@@ -13,11 +13,31 @@ export function isCorrection(text: string): boolean {
   return NOT_CORRECTION.test(text) ? CORRECTION_ANYWHERE.test(text) : CORRECTION.test(text);
 }
 
+/** The same text sent again: the developer retrying after something failed, not new information. */
+export function isResubmission(a: string, b: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '');
+  return norm(a) !== '' && norm(a) === norm(b);
+}
+
+/**
+ * A whole message that only complains that the agent failed, adding nothing to the task. Typed after an agent
+ * error it retries the agent, unlike a message that revises the task ("no, use signals"), which is a real
+ * correction even right after an error.
+ */
+const FAILURE_COMPLAINT =
+  /^(?:(?:ugh|hmm|ok(?:ay)?|no)[,.!\s]+)*(?:still (?:failing|failed|broken|erroring|stuck|not working|the same|nothing)|(?:it|that) (?:still )?(?:didn['’]?t work|doesn['’]?t work|failed|broke|errored|crashed)|same (?:error|thing|issue|problem)|(?:try|do it|run it) again|try that again|retry|again|you (?:errored|crashed|failed)|(?:api )?error(?:ed)?|didn['’]?t work|not working)(?:,? again)?[\s.!?]*$/i;
+
+export function isFailureComplaint(text: string): boolean {
+  return FAILURE_COMPLAINT.test(text.trim());
+}
+
 interface Draft {
   first: RawTurn;
   followUps: string[];
   replied: boolean;
   interruptions: number;
+  agentErrors: number;
+  opened: boolean;
   usage: PromptUsage | null;
 }
 
@@ -42,6 +62,10 @@ export function buildEvents(turns: RawTurn[], sameRepo: SameRepo = (a, b) => a =
     list.sort((a, b) => a.index - b.index);
     let current: Draft | null = null;
     let repliedSinceUser = false;
+    // The agent failed on its own since the developer last typed, so their next message reacts to that failure.
+    let errorSinceUser = false;
+    // Any turn at all before this one: the agent already has context, so the next prompt does not open the session.
+    let seenAny = false;
     const drafts: Draft[] = [];
 
     for (const t of list) {
@@ -53,26 +77,52 @@ export function buildEvents(turns: RawTurn[], sameRepo: SameRepo = (a, b) => a =
           if (current.followUps.length || current.interruptions) u.corrections = addUsage(u.corrections, t.usage);
           else u.first = addUsage(u.first, t.usage);
         }
+        seenAny = true;
         continue;
       }
       if (t.signal === 'interrupt') {
         if (current) current.interruptions++;
         // The agent was working on it, so a correction typed right after counts as a follow-up.
         repliedSinceUser = true;
+        seenAny = true;
+        continue;
+      }
+      if (t.signal === 'error') {
+        if (current) current.agentErrors++;
+        repliedSinceUser = true;
+        errorSinceUser = true;
+        seenAny = true;
         continue;
       }
       if (t.role === 'assistant') {
         if (current) current.replied = true;
         repliedSinceUser = true;
+        errorSinceUser = false;
+        seenAny = true;
         continue;
       }
-      if (current && repliedSinceUser && isCorrection(t.text) && sameRepo(current.first.cwd, t.cwd)) {
-        current.followUps.push(t.text);
-      } else {
-        current = { first: t, followUps: [], replied: false, interruptions: 0, usage: null };
-        drafts.push(current);
+      // After the agent itself failed, a resend of the prompt or of the latest correction, or a bare failure
+      // complaint, retries the agent: it is not a correction of the prompt and starts no prompt of its own.
+      // A message that revises the task is still a correction, and outside the error path nothing is merged,
+      // so a deleted prompt's id keeps matching what a rescan emits and its text never reattaches to a
+      // surviving prompt.
+      const retriesAgent =
+        current !== null &&
+        errorSinceUser &&
+        sameRepo(current.first.cwd, t.cwd) &&
+        ([current.first.text, ...current.followUps.slice(-1)].some((prior) => isResubmission(prior, t.text)) ||
+          isFailureComplaint(t.text));
+      if (!retriesAgent) {
+        if (current && repliedSinceUser && isCorrection(t.text) && sameRepo(current.first.cwd, t.cwd)) {
+          current.followUps.push(t.text);
+        } else {
+          current = { first: t, followUps: [], replied: false, interruptions: 0, agentErrors: 0, opened: !seenAny, usage: null };
+          drafts.push(current);
+        }
       }
       repliedSinceUser = false;
+      errorSinceUser = false;
+      seenAny = true;
     }
 
     for (const d of drafts) {
@@ -87,6 +137,8 @@ export function buildEvents(turns: RawTurn[], sameRepo: SameRepo = (a, b) => a =
         followUps: d.followUps,
         outcome,
         ...(d.interruptions > 0 ? { interruptions: d.interruptions } : {}),
+        ...(d.opened ? { openedSession: true } : {}),
+        ...(d.agentErrors > 0 ? { agentErrors: d.agentErrors } : {}),
         ...(d.usage ? { usage: d.usage } : {}),
       });
     }

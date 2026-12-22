@@ -24,7 +24,7 @@ test('toApiPrompt adds short id, score and rule guidance', () => {
 });
 
 test('overview totals, average, last prompt and agents', () => {
-  const o = overview('/r', [ev('a', '2026-12-01T00:00:00.000Z', [warn('gen/no-target')]), ev('b', '2026-12-02T00:00:00.000Z', [], { agent: 'cursor' })], 3);
+  const o = overview('/r', [ev('a', '2026-12-01T00:00:00.000Z', [warn('gen/test-runner')]), ev('b', '2026-12-02T00:00:00.000Z', [], { agent: 'cursor' })], 3);
   expect(o).toEqual({ repo: '/r', prompts: 2, deleted: 3, toImprove: 1, averageScore: 0.5, lastPromptAt: '2026-12-02T00:00:00.000Z', byAgent: { 'claude-code': 1, cursor: 1 } });
   expect(overview('/r', [], 0)).toMatchObject({ prompts: 0, averageScore: 0, lastPromptAt: null });
 });

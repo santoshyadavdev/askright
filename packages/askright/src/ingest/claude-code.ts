@@ -16,6 +16,7 @@ const MessageRecord = v.object({
   isSidechain: v.optional(v.boolean()),
   isMeta: v.optional(v.boolean()),
   isCompactSummary: v.optional(v.boolean()),
+  isApiErrorMessage: v.optional(v.boolean()),
   message: v.object({
     content: v.union([v.string(), v.array(Part)]),
     id: v.optional(v.string()),
@@ -84,6 +85,11 @@ export function readClaudeCode(source: string): ReadResult {
 
     const content = rec.message.content;
     const base = { agent: 'claude-code' as const, sessionId: rec.sessionId, index, timestamp: rec.timestamp, cwd: rec.cwd ?? null };
+    if (rec.type === 'assistant' && rec.isApiErrorMessage) {
+      // The agent itself failed ("API Error: …", model "<synthetic>"): not a reply to the prompt.
+      turns.push({ ...base, role: 'assistant', text: '', signal: 'error' });
+      return;
+    }
     if (rec.type === 'assistant' && rec.message.usage !== undefined) {
       const usage = usageOf(rec.message.usage);
       const key = rec.message.id ? `${rec.sessionId}\u0000${rec.message.id}` : null;

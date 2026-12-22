@@ -30,6 +30,28 @@ describe('generic rules', () => {
   });
 
   test.each([
+    'Start Step 2',
+    'do step 3',
+    'continue with step 2',
+    'next step',
+    'implement phase 1',
+    'Write both',
+    'do both',
+    'implement all',
+    'go with the second one',
+    'the latter',
+    'use either',
+    'write option a and b',
+  ])('a reply that picks a choice or starts a planned step is not vague: %s', (text) => {
+    expect(fired(text)).not.toContain('gen/vague-request');
+  });
+
+  test('a short prompt mid-session is not vague: the conversation holds its context', () => {
+    const mid = { ...event('fix it'), openedSession: false };
+    expect(runRules(mid, EMPTY, GENERIC_RULES).map((f) => f.ruleId)).not.toContain('gen/vague-request');
+  });
+
+  test.each([
     ['remove the old banner from the home page', ['gen/no-target', 'gen/no-acceptance']],
     ['rename the cart service to basket everywhere in the app', ['gen/no-target', 'gen/no-acceptance']],
   ])('more request verbs are checked: %s', (text, expected) => {

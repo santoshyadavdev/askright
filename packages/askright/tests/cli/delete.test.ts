@@ -26,11 +26,15 @@ beforeEach(() => {
   const dir = join(env.ASKRIGHT_AGENT_HOME!, '.claude', 'projects', '-r');
   mkdirSync(dir, { recursive: true });
   const ts = new Date().toISOString();
-  // Short prompts trigger gen/vague-request, so `report` lists them (it only shows prompts with something to improve).
-  const lines = ['fix the router', 'fix the forms', 'fix the build'].flatMap((p, i) => [
-    { type: 'user', sessionId: `s${i}`, timestamp: ts, cwd: repo, message: { role: 'user', content: p } },
-    { type: 'assistant', sessionId: `s${i}`, timestamp: ts, cwd: repo, message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } },
-  ]);
+  // Abandoned session-opening short prompts trigger gen/vague-request and score above 0, so `report`
+  // lists them (it only shows prompts with something to improve).
+  const lines = ['fix the router', 'fix the forms', 'fix the build'].map((p, i) => ({
+    type: 'user',
+    sessionId: `s${i}`,
+    timestamp: ts,
+    cwd: repo,
+    message: { role: 'user', content: p },
+  }));
   writeFileSync(join(dir, 'log.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
   out = [];
   run('init');

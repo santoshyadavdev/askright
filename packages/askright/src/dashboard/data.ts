@@ -20,6 +20,7 @@ export function toApiPrompt(e: StoredEvent, rewrite?: string): ApiPrompt {
     followUps: e.followUps,
     outcome: e.outcome,
     ...(e.interruptions ? { interruptions: e.interruptions } : {}),
+    ...(e.agentErrors ? { agentErrors: e.agentErrors } : {}),
     score: weaknessScore(e),
     findings: e.findings.map((f) => ({ ...f, guidance: ruleById(f.ruleId)?.guidance ?? '' })),
     ...(rewrite ? { rewrite } : {}),

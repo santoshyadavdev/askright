@@ -65,14 +65,26 @@ const AFFIRMATION =
   /^(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|k|please|sounds good|looks good|lgtm|thanks?|thank you|ty|go ahead|go for it|continue|proceed|do it|perfect|great|nice|cool|correct|right|exactly|agreed|approved?)[\s,.!?]*)+$/i;
 const CHECK_IN = /^(?:(?:are )?you (?:still )?there|still there|hello|hi|any updates?|status)[\s?.!]*$/i;
 const OPTION_CHOICE = /^(?:option\s+)?(?:[a-z]|\d{1,2})[).:]?$/i;
+/**
+ * A reply that picks from choices the agent just offered, with up to two words of its own ("write both",
+ * "go with the second one", "option a and b"). The choices live in the conversation, not in the prompt.
+ */
+const CHOICE_PICK =
+  /^(?:[a-z]+\s+){0,2}(?:both|all|either(?:\s+one)?|neither|the\s+(?:first|second|third|fourth|fifth|last|latter|former)(?:\s+(?:one|options?|approach(?:es)?|versions?))?|options?\s+(?:[a-z]\b|\d{1,2})(?:\s+(?:and|&|\+)\s+(?:[a-z]\b|\d{1,2}))?)[\s.!]*$/i;
+/**
+ * A reply that starts a step of a plan the agent already knows: a short lead-in ending in a numbered step
+ * ("Start Step 2", "continue with phase 1") or in "next step".
+ */
+const PLAN_STEP = /^[\w'’,\s]{0,30}?\b(?:next\s+(?:step|phase|part|task|item|one)|(?:step|phase|part|stage|task|item|milestone)\s*#?\d+[a-z]?)[\s.!?]*$/i;
 
 /**
- * PromptEvent has no turn position, so in-conversation replies are recognised by shape:
- * affirmations, check-ins, option picks and two-word replies without a request verb.
+ * In-conversation replies, recognised by shape: affirmations, check-ins, option picks, choice picks,
+ * plan-step starts and two-word replies without a request verb. What they refer to (the agent's question,
+ * an agreed plan) lives in the conversation, so their brevity is not vagueness.
  */
 export function isConversationalReply(text: string): boolean {
   const t = text.trim();
-  if (AFFIRMATION.test(t) || CHECK_IN.test(t) || OPTION_CHOICE.test(t)) return true;
+  if (AFFIRMATION.test(t) || CHECK_IN.test(t) || OPTION_CHOICE.test(t) || CHOICE_PICK.test(t) || PLAN_STEP.test(t)) return true;
   return t.split(/\s+/).length <= 2 && !REQUEST_VERB.test(t);
 }
 
@@ -80,8 +92,12 @@ export const GENERIC_RULES: Rule[] = [
   patternRule({
     id: 'gen/vague-request',
     severity: 'warn',
+    outcomeGated: true,
     guidance: 'Say what to change, where, and how you will know it worked. Short prompts force the agent to guess.',
-    match: (text) => {
+    match: (text, event) => {
+      // Mid-session, a short prompt rides on the conversation (a plan, a question the agent asked); only a
+      // session-opening prompt leaves the agent with nothing but these words.
+      if (event.openedSession !== true) return null;
       const words = text.trim().split(/\s+/).filter(Boolean);
       return words.length < 5 && !isConversationalReply(text) ? text.trim() : null;
     },
@@ -90,6 +106,7 @@ export const GENERIC_RULES: Rule[] = [
   patternRule({
     id: 'gen/no-target',
     severity: 'info',
+    outcomeGated: true,
     guidance: 'Name the file, function or symbol to change (e.g. `src/cart/cart.ts` or `CartService`).',
     match: (text) => {
       if (text.trim().split(/\s+/).length < 5) return null;
@@ -101,6 +118,7 @@ export const GENERIC_RULES: Rule[] = [
   patternRule({
     id: 'gen/no-acceptance',
     severity: 'info',
+    outcomeGated: true,
     guidance: 'Add a success criterion: "should …", "tests must pass", "done when …".',
     match: (text) => {
       if (text.trim().split(/\s+/).length < 5) return null;
@@ -112,6 +130,7 @@ export const GENERIC_RULES: Rule[] = [
   patternRule({
     id: 'gen/fix-without-error',
     severity: 'warn',
+    outcomeGated: true,
     guidance: 'Paste the exact error, failing test output or stack trace. The agent cannot see your terminal or browser.',
     match: (text) => {
       if (text.trim().split(/\s+/).length < 5) return null;
@@ -123,6 +142,7 @@ export const GENERIC_RULES: Rule[] = [
   patternRule({
     id: 'gen/multiple-tasks',
     severity: 'info',
+    outcomeGated: true,
     guidance: 'Give one task per prompt, or number the tasks and say which to do first, so each one can be checked.',
     match: (text) => {
       const verbs = [...text.matchAll(TASK_START)].map((m) => m[1]!.toLowerCase());

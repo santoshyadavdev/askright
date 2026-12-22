@@ -32,6 +32,7 @@ export function renderText(ranked: Ranked[], opts: RenderOptions = {}): string {
     const signals = [
       e.followUps.length ? plural(e.followUps.length, 'follow-up correction') : '',
       e.interruptions ? `stopped ${plural(e.interruptions, 'time')}` : '',
+      e.agentErrors ? `${plural(e.agentErrors, 'agent error')} (not the prompt's fault)` : '',
     ].filter(Boolean);
     if (signals.length) lines.push(`   ${signals.join(', ')}, outcome: ${e.outcome}`);
     for (const f of e.findings) {
@@ -71,7 +72,9 @@ export function renderHtml(ranked: Ranked[], opts: RenderOptions = {}): string {
       const follow =
         (e.followUps.length
           ? `<p class="meta">${esc(plural(e.followUps.length, 'follow-up correction'))}: ${e.followUps.map(esc).join(' · ')}</p>`
-          : '') + (e.interruptions ? `<p class="meta">Stopped ${esc(plural(e.interruptions, 'time'))}</p>` : '');
+          : '') +
+        (e.interruptions ? `<p class="meta">Stopped ${esc(plural(e.interruptions, 'time'))}</p>` : '') +
+        (e.agentErrors ? `<p class="meta">${esc(plural(e.agentErrors, 'agent error'))} (not the prompt&#39;s fault)</p>` : '');
       const rewrite = opts.rewrites?.get(e.id);
       const used = e.usage ? usageLines(e.usage, Boolean(rewrite), e.followUps.length > 0).map((l) => `<p class="meta">${esc(l)}</p>`).join('') : '';
       const better = (rewrite ? `<p class="meta">Try instead:</p><pre class="rewrite">${esc(rewrite)}</pre>` : '') + used;

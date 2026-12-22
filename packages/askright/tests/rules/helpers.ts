@@ -15,5 +15,7 @@ export function event(text: string, followUps: string[] = []): PromptEvent {
     text,
     followUps,
     outcome: followUps.length ? 'retried' : 'accepted',
+    // Rule tests exercise prompts as session openers; mid-session gating has its own tests.
+    openedSession: true,
   };
 }

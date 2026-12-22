@@ -50,7 +50,9 @@ const SCHEMA = `
     outcome text not null,
     source text,
     interruptions integer not null default 0,
-    usage text
+    usage text,
+    opened_session integer not null default 0,
+    agent_errors integer not null default 0
   );
   create table if not exists findings (
     event_id text not null references events(id) on delete cascade,
@@ -110,6 +112,8 @@ interface EventRow {
   outcome: Outcome;
   interruptions: number;
   usage: string | null;
+  opened_session: number;
+  agent_errors: number;
 }
 
 /** Stored usage JSON, keeping only the token counts (rows written by a pre-release build also carry a cost). */
@@ -162,6 +166,13 @@ export class Store {
       }
       // Databases from before token usage was recorded. Scans fill it in as session logs are read again.
       if (!columns.some((c) => c.name === 'usage')) this.db.exec('alter table events add column usage text');
+      // Databases from before session position and agent errors were recorded. Scans fill them in again.
+      if (!columns.some((c) => c.name === 'opened_session')) {
+        this.db.exec('alter table events add column opened_session integer not null default 0');
+      }
+      if (!columns.some((c) => c.name === 'agent_errors')) {
+        this.db.exec('alter table events add column agent_errors integer not null default 0');
+      }
       // A rewrites table from a pre-release build, without prompt_text: its rows can't be checked, so start over.
       const rewriteColumns = this.db.prepare('pragma table_info(rewrites)').all() as Array<{ name: string }>;
       if (!rewriteColumns.some((c) => c.name === 'prompt_text')) {
@@ -220,6 +231,8 @@ export class Store {
       followUps: JSON.parse(r.follow_ups) as string[],
       outcome: r.outcome,
       ...(r.interruptions > 0 ? { interruptions: r.interruptions } : {}),
+      ...(r.opened_session ? { openedSession: true } : {}),
+      ...(r.agent_errors > 0 ? { agentErrors: r.agent_errors } : {}),
       ...(r.usage ? { usage: readUsage(r.usage) } : {}),
       findings: (
         findingsStmt.all(r.id) as unknown as Array<{ rule_id: string; severity: Severity; message: string; evidence: string }>
@@ -488,14 +501,15 @@ export class Store {
     }
     this.db
       .prepare(
-        `insert into events (id, agent, session_id, timestamp, repo, text, follow_ups, outcome, source, interruptions, usage)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `insert into events (id, agent, session_id, timestamp, repo, text, follow_ups, outcome, source, interruptions, usage, opened_session, agent_errors)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          on conflict(id) do update set agent = excluded.agent, session_id = excluded.session_id,
            timestamp = excluded.timestamp, repo = excluded.repo, text = excluded.text,
            follow_ups = excluded.follow_ups, outcome = excluded.outcome, source = excluded.source,
-           interruptions = excluded.interruptions, usage = excluded.usage`,
+           interruptions = excluded.interruptions, usage = excluded.usage,
+           opened_session = excluded.opened_session, agent_errors = excluded.agent_errors`,
       )
-      .run(e.id, e.agent, e.sessionId, e.timestamp, e.repo, e.text, JSON.stringify(e.followUps), e.outcome, source, e.interruptions ?? 0, e.usage ? JSON.stringify(e.usage) : null);
+      .run(e.id, e.agent, e.sessionId, e.timestamp, e.repo, e.text, JSON.stringify(e.followUps), e.outcome, source, e.interruptions ?? 0, e.usage ? JSON.stringify(e.usage) : null, e.openedSession ? 1 : 0, e.agentErrors ?? 0);
     this.db.prepare('delete from findings where event_id = ?').run(e.id);
     const insert = this.db.prepare(
       'insert into findings (event_id, rule_id, severity, message, evidence) values (?, ?, ?, ?, ?)',

@@ -39,6 +39,8 @@ export interface ApiPrompt {
   outcome: 'accepted' | 'retried' | 'abandoned' | 'pending';
   /** Times the developer stopped the agent or rejected one of its actions. Missing means none. */
   interruptions?: number;
+  /** Times the agent itself failed (an API error) on this prompt. Not counted against the prompt. Missing means none. */
+  agentErrors?: number;
   /** Weakness score: higher means more worth improving. 0 = nothing to improve. */
   score: number;
   findings: ApiFinding[];

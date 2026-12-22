@@ -7,6 +7,18 @@ the Release workflow turns that heading into the version and date.
 ## Unreleased
 
 ### Changed
+- **`gen/vague-request` only fires on a prompt that opens its session.** Mid-session, a short prompt like
+  "Start Step 2" or "Write both" rides on the conversation (an agreed plan, a question the agent asked), so it
+  is no longer flagged. Replies that pick an offered choice ("write both", "go with the second one", "option a
+  and b") or start a planned step ("start step 2", "next step") are recognised as conversation, not vagueness.
+- **A prompt the agent answered without any correction no longer ranks as "to improve" for its shape alone.**
+  Findings that only predict trouble from how the prompt is written (`gen/vague-request`, `gen/no-target`,
+  `gen/no-acceptance`, `gen/fix-without-error`, `gen/multiple-tasks`) are refuted by a clean outcome and stop
+  counting toward the weakness score. Real mismatches such as `gen/test-runner` still count.
+- **Retries caused by the agent itself no longer count against your prompt.** When Claude Code logs an API error,
+  askright records it on the prompt (`agent errors` in the report) instead of blaming the prompt: resending the
+  same prompt, or complaining right after the error, is not a follow-up correction, and a session abandoned after
+  such an error scores 0. Other agents' logs don't mark these errors yet.
 - **askright is no longer Angular-specific.** The eight `ng/*` rules are gone. Every rule now runs in every repo,
   whatever the language or framework. Opening an older repo database drops `ng/*` findings and the AGENTS.md
   suggestions they made that you hadn't decided yet; approved and rejected lines stay.
