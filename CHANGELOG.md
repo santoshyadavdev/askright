@@ -4,7 +4,7 @@ The npm package `askright`, the Claude Code plugin `askright` and the Docker ima
 `askright-dashboard` share one version. Each pull request adds its user-facing changes under `## Unreleased`;
 the Release workflow turns that heading into the version and date.
 
-## Unreleased
+## 0.3.2 (2026-12-22)
 
 ### Changed
 - **`gen/vague-request` only fires on a prompt that opens its session.** Mid-session, a short prompt like
