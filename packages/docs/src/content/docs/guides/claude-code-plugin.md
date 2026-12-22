@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-The `askright` Claude Code plugin saves each prompt the moment you send it, instead of waiting for `askright scan`. After Claude replies, it reads the session log to add your follow-up corrections. It only acts in repos where you ran `askright init`, and it never blocks or changes a prompt.
+The `askright` Claude Code plugin saves each prompt the moment you send it, instead of waiting for `askright scan`. After Claude replies, it reads the session log to add your follow-up corrections — and to record agent API errors, so a retry the agent caused [never counts against your prompt](/reference/rules/#how-prompts-are-scored). It only acts in repos where you ran `askright init`, and it never blocks or changes a prompt.
 
 ```bash
 # in Claude Code
